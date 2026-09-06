@@ -1,0 +1,6 @@
+{
+  "name": "The Clinical Vanguard",
+  "description": "Emergency medical dispatch and response system with separate User and Admin CAD portals, login-first authentication, sub-meter GPS accuracy for patients and drivers, live ambulance tracking, and 1-tap fast booking.",
+  "requestFramePermissions": ["geolocation"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
