@@ -43,6 +43,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
   // Editable local state
   const [name, setName] = useState(currentUser.name);
+  const [phone, setPhone] = useState(currentUser.emailOrPhone || '');
   const [gender, setGender] = useState<string>(currentUser.gender || 'Male');
   const [age, setAge] = useState(currentUser.age?.toString() || '34');
   const [bloodGroup, setBloodGroup] = useState(currentUser.bloodGroup || 'O+');
@@ -64,6 +65,7 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
   useEffect(() => {
     setName(currentUser.name);
+    setPhone(currentUser.emailOrPhone || '');
     setGender(currentUser.gender || 'Male');
     setAge(currentUser.age?.toString() || '34');
     setBloodGroup(currentUser.bloodGroup || 'O+');
@@ -89,7 +91,8 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
     if (onUpdateUser) {
       onUpdateUser({
         ...currentUser,
-        name,
+        name: name.trim() || currentUser.name,
+        emailOrPhone: phone.trim() || currentUser.emailOrPhone,
         gender,
         age: age ? parseInt(age, 10) || age : 34,
         bloodGroup,
@@ -179,11 +182,11 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 </span>
               </div>
               <h2 className="text-lg font-black text-white truncate mt-1">
-                {currentUser.name}
+                {isEditing ? (name || currentUser.name) : currentUser.name}
               </h2>
               <p className="text-xs text-white/70 font-mono flex items-center gap-1">
                 <Phone className="w-3 h-3 text-[#ffdad6]" />
-                <span>{currentUser.emailOrPhone}</span>
+                <span>{isEditing ? (phone || currentUser.emailOrPhone) : currentUser.emailOrPhone}</span>
               </p>
             </div>
           </div>
@@ -199,10 +202,81 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
                 <span>Default Profile Entry Required</span>
               </div>
               <p className="text-xs text-amber-800/90 leading-relaxed">
-                Welcome! Please enter and confirm your profile details below (<strong>Gender</strong>, <strong>Age</strong>, <strong>Blood Group</strong>, and <strong>Medical Conditions</strong>) so emergency triage officers and paramedics have immediate clinical visibility.
+                Welcome! Please enter and confirm your profile details below (<strong>Name</strong>, <strong>Phone Number</strong>, <strong>Gender</strong>, <strong>Age</strong>, <strong>Blood Group</strong>, and <strong>Medical Conditions</strong>) so emergency triage officers and paramedics have immediate clinical visibility.
               </p>
             </div>
           )}
+
+          {/* Editable Name & Phone Number Card (Available for Patients and Admins) */}
+          <div className="p-4 sm:p-4.5 rounded-2xl bg-[#f6f3f2] border border-[#e5e2e1] space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <User className="w-4 h-4 text-[#af101a]" />
+                <span className="text-xs font-black uppercase tracking-wider text-[#1b1c1c]">
+                  Personal Profile Details
+                </span>
+              </div>
+              {isEditing ? (
+                <span className="text-[10px] font-black text-emerald-700 bg-emerald-100 px-2 py-0.5 rounded-md uppercase tracking-wider">
+                  Editing Active
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(true)}
+                  className="text-[10px] font-black uppercase tracking-wider text-[#af101a] hover:text-[#73000a] flex items-center gap-1 cursor-pointer"
+                >
+                  <Edit2 className="w-3 h-3" /> Change Name / Phone
+                </button>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              {/* Name Field */}
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-[#5f5e5e] block mb-1">
+                  Full Name
+                </label>
+                {isEditing ? (
+                  <input
+                    type="text"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="e.g. Rohit Bollu"
+                    className="w-full bg-white border border-[#e5e2e1] focus:border-[#af101a] rounded-xl px-3 py-2 text-xs font-bold text-[#1b1c1c] focus:outline-none focus:ring-1 focus:ring-[#af101a]"
+                  />
+                ) : (
+                  <div className="text-xs font-black text-[#1b1c1c] bg-white border border-[#e5e2e1] rounded-xl px-3 py-2 truncate">
+                    {currentUser.name || name}
+                  </div>
+                )}
+              </div>
+
+              {/* Phone Number Field */}
+              <div>
+                <label className="text-[10px] font-bold uppercase tracking-wider text-[#5f5e5e] block mb-1">
+                  Primary Phone Number
+                </label>
+                {isEditing ? (
+                  <input
+                    type="tel"
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="e.g. +91 98244 11000"
+                    className="w-full bg-white border border-[#e5e2e1] focus:border-[#af101a] rounded-xl px-3 py-2 text-xs font-bold font-mono text-[#1b1c1c] focus:outline-none focus:ring-1 focus:ring-[#af101a]"
+                  />
+                ) : (
+                  <div className="text-xs font-bold font-mono text-[#1b1c1c] bg-white border border-[#e5e2e1] rounded-xl px-3 py-2 truncate flex items-center gap-1.5">
+                    <Phone className="w-3 h-3 text-[#af101a] shrink-0" />
+                    <span>{currentUser.emailOrPhone || phone}</span>
+                  </div>
+                )}
+              </div>
+            </div>
+            <p className="text-[10px] text-[#5f5e5e]">
+              Synchronized with 911 CAD dispatcher records and emergency responder caller ID.
+            </p>
+          </div>
 
           {isUser ? (
             /* USER / PATIENT CLINICAL DETAILS */
@@ -507,35 +581,27 @@ export const UserProfileModal: React.FC<UserProfileModalProps> = ({
 
         {/* Modal Actions Footer */}
         <div className="p-4 sm:p-5 bg-[#f6f3f2] border-t border-[#e5e2e1] flex items-center justify-between gap-3">
-          {isUser && (
-            <div>
-              {isEditing ? (
-                <button
-                  type="button"
-                  onClick={handleSave}
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
-                >
-                  <Check className="w-3.5 h-3.5" />
-                  Save Changes
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => setIsEditing(true)}
-                  className="px-3 py-2 bg-white hover:bg-white/80 text-[#1b1c1c] border border-[#e5e2e1] rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
-                >
-                  <Edit2 className="w-3 h-3 text-[#af101a]" />
-                  Edit Medical Info
-                </button>
-              )}
-            </div>
-          )}
-
-          {!isUser && (
-            <div className="text-[11px] text-[#5f5e5e] font-medium">
-              CAD Session Active
-            </div>
-          )}
+          <div>
+            {isEditing ? (
+              <button
+                type="button"
+                onClick={handleSave}
+                className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all shadow-sm cursor-pointer"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Save Changes
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setIsEditing(true)}
+                className="px-3 py-2 bg-white hover:bg-white/80 text-[#1b1c1c] border border-[#e5e2e1] rounded-xl text-xs font-black uppercase tracking-wider flex items-center gap-1.5 transition-all cursor-pointer"
+              >
+                <Edit2 className="w-3 h-3 text-[#af101a]" />
+                {isUser ? 'Edit Medical Info & Profile' : 'Edit Officer Details'}
+              </button>
+            )}
+          </div>
 
           <div className="flex items-center gap-2 ml-auto">
             {onNavigateToPortal && (

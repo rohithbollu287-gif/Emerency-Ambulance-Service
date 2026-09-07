@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Navbar } from './components/Navbar';
 import { BottomNav } from './components/BottomNav';
 import { HomeScreen } from './components/HomeScreen';
@@ -12,6 +12,17 @@ import { FastBookingModal } from './components/FastBookingModal';
 import { INITIAL_REQUESTS, INITIAL_FLEET, INITIAL_ACTIVE_DISPATCH } from './data';
 import { ScreenType, EmergencyRequest, ActiveDispatchState, AuthUser, NavigationCoordinate, AmbulanceStatus } from './types';
 import { Eye, Ambulance, Send, Radio, LayoutDashboard, User, Zap, ShieldAlert, Compass } from 'lucide-react';
+import {
+  auth,
+  logOutFirebase,
+  saveUserProfileToFirestore,
+  getUserProfileFromFirestore,
+  subscribeToEmergencyRequests,
+  createEmergencyRequestInFirestore,
+  updateAmbulanceStatusInFirestore,
+  updateEmergencyRequestLocationInFirestore,
+} from './firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 
 export default function App() {
   // When opened for the first time, first show the Login page
@@ -27,6 +38,66 @@ export default function App() {
   const [isProfileModalOpen, setIsProfileModalOpen] = useState(false);
   const [isDirectEntryMode, setIsDirectEntryMode] = useState(false);
 
+  // 1. Subscribe to Firebase Firestore Emergency Requests in Real-Time
+  useEffect(() => {
+    try {
+      const unsubscribe = subscribeToEmergencyRequests((firebaseReqs) => {
+        if (firebaseReqs && firebaseReqs.length > 0) {
+          setRequests(firebaseReqs);
+        }
+      }, INITIAL_REQUESTS);
+      return () => unsubscribe();
+    } catch (err) {
+      console.warn('Firestore subscription initialized with fallback:', err);
+    }
+  }, []);
+
+  // 2. Firebase Auth state listener
+  useEffect(() => {
+    const unsubscribeAuth = onAuthStateChanged(auth, async (fbUser) => {
+      if (fbUser) {
+        const isAdmin =
+          fbUser.email === 'rohithbollu287@gmail.com' ||
+          fbUser.email?.toLowerCase().includes('admin');
+
+        try {
+          const remoteProfile = await getUserProfileFromFirestore(fbUser.uid);
+          const resolvedUser: AuthUser = {
+            id: fbUser.uid,
+            name: remoteProfile?.name || fbUser.displayName || 'EMS Operator',
+            emailOrPhone: fbUser.email || 'operator@rapidpulse.ems',
+            role: (remoteProfile?.role as any) || (isAdmin ? 'admin' : 'user'),
+            gender: (remoteProfile?.gender as any) || 'Male',
+            age: remoteProfile?.age || 34,
+            bloodGroup: remoteProfile?.bloodGroup || 'O+',
+            diseases: remoteProfile?.diseases || [
+              'Blood Sugar (Type 2 Diabetes)',
+              'Cancer History (Remission)',
+              'Hypertension',
+            ],
+            allergies: remoteProfile?.allergies || ['Penicillin'],
+            emergencyContact: remoteProfile?.emergencyContact || {
+              name: 'Priya Bollu',
+              relation: 'Spouse',
+              phone: '+91 98244 11000',
+            },
+            avatar:
+              fbUser.photoURL ||
+              'https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80',
+            lastLogin: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            badgeId: isAdmin ? 'DISPATCH-CAD-911' : undefined,
+            hospitalAffiliation: isAdmin ? 'Metro Central Triage Control - Sector 4' : undefined,
+          };
+          setCurrentUser(resolvedUser);
+        } catch (e) {
+          console.warn('Failed to load user profile from Firestore:', e);
+        }
+      }
+    });
+
+    return () => unsubscribeAuth();
+  }, []);
+
   const handleSubmitNewRequest = (
     newReqData: Omit<EmergencyRequest, 'id' | 'waitTime' | 'timestamp'>
   ) => {
@@ -37,9 +108,15 @@ export default function App() {
       waitTime: '00:35',
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       assignedUnit: 'Unit 402',
+      userId: currentUser?.id,
     };
 
     setRequests((prev) => [newRequest, ...prev]);
+
+    // Persist into Firebase Firestore
+    createEmergencyRequestInFirestore(newRequest).catch((e) => {
+      console.warn('Could not persist emergency request to Firestore:', e);
+    });
 
     // Update active telemetry state with new incident info
     setActiveDispatch((prev) => ({
@@ -69,6 +146,7 @@ export default function App() {
           : r
       )
     );
+    updateAmbulanceStatusInFirestore(requestId, 'assigned', 'Unit 402').catch(console.warn);
   };
 
   const handleUpdateAmbulanceStatus = (
@@ -76,6 +154,7 @@ export default function App() {
     newStatus: AmbulanceStatus,
     unitId?: string
   ) => {
+    const finalUnit = unitId || 'Unit 402';
     setRequests((prev) =>
       prev.map((r) =>
         r.id === requestId
@@ -87,6 +166,9 @@ export default function App() {
           : r
       )
     );
+
+    // Sync status change to Firebase Firestore
+    updateAmbulanceStatusInFirestore(requestId, newStatus, finalUnit).catch(console.warn);
 
     // Sync active dispatch telemetry
     setActiveDispatch((prev) => {
@@ -108,12 +190,14 @@ export default function App() {
 
   const handleAddNewEmergency = (newReq: EmergencyRequest) => {
     setRequests((prev) => [newReq, ...prev]);
+    createEmergencyRequestInFirestore(newReq).catch(console.warn);
   };
 
   // Re-direct to User page or Admin page according to the logged in person
   // Defaultly after the Login directly show to enter Profile Details
   const handleLogin = (user: AuthUser) => {
     setCurrentUser(user);
+    saveUserProfileToFirestore(user).catch(console.warn);
     if (user.role === 'admin') {
       setCurrentScreen('admin');
     } else {
@@ -124,20 +208,39 @@ export default function App() {
     setIsProfileModalOpen(true);
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await logOutFirebase();
+    } catch (e) {
+      console.warn('Logout error', e);
+    }
     setCurrentUser(null);
     setIsProfileModalOpen(false);
     setIsDirectEntryMode(false);
     setCurrentScreen('login');
   };
 
+  const handleUpdateUser = (updated: AuthUser) => {
+    setCurrentUser(updated);
+    saveUserProfileToFirestore(updated).catch((err) => {
+      console.warn('Could not update profile in Firestore:', err);
+    });
+  };
+
   // Provide accurate location updates to user and driver
   const handleUpdateUserCoords = (coords: NavigationCoordinate) => {
+    const locAddress = coords.address || `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`;
     setActiveDispatch((prev) => ({
       ...prev,
       patientCoords: coords,
-      location: coords.address || `${coords.lat.toFixed(5)}, ${coords.lng.toFixed(5)}`,
+      location: locAddress,
     }));
+    if (requests.length > 0) {
+      const activeReq = requests[0];
+      updateEmergencyRequestLocationInFirestore(activeReq.id, locAddress, coords).catch((err) => {
+        console.warn('Could not sync updated location to Firestore:', err);
+      });
+    }
   };
 
   const handleUpdateDriverCoords = (coords: NavigationCoordinate) => {
@@ -253,7 +356,7 @@ export default function App() {
         activeRequestsCount={requests.length}
         currentUser={currentUser}
         onLogout={handleLogout}
-        onUpdateUser={setCurrentUser}
+        onUpdateUser={handleUpdateUser}
         onOpenFastBooking={() => setIsFastBookingOpen(true)}
         isProfileModalOpen={isProfileModalOpen}
         onOpenProfileModal={() => {
@@ -382,6 +485,7 @@ export default function App() {
           <TrackingScreen
             activeDispatch={activeDispatch}
             onNavigate={setCurrentScreen}
+            onUpdateUserCoords={handleUpdateUserCoords}
           />
         )}
       </div>

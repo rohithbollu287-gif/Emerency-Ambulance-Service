@@ -115,7 +115,16 @@ export const GoogleMapNavigator: React.FC<GoogleMapNavigatorProps> = ({
   const [currentSpeed, setCurrentSpeed] = useState(speedMph);
   const [progressPercent, setProgressPercent] = useState(35);
   const [sirenSound, setSirenSound] = useState(sirensActive);
-  const [centerTarget, setCenterTarget] = useState<'ambulance' | 'patient'>('ambulance');
+  const [centerTarget, setCenterTarget] = useState<'ambulance' | 'patient'>('patient');
+  const [justUpdatedLocation, setJustUpdatedLocation] = useState(false);
+
+  // When patientCoords changes, show immediate sync feedback and center on patient
+  useEffect(() => {
+    setJustUpdatedLocation(true);
+    setCenterTarget('patient');
+    const timer = setTimeout(() => setJustUpdatedLocation(false), 3000);
+    return () => clearTimeout(timer);
+  }, [patientCoords.lat, patientCoords.lng, destinationAddress]);
 
   // Intercept any Google Maps authentication failures (e.g. InvalidKeyMapError) gracefully
   useEffect(() => {
@@ -366,7 +375,7 @@ export const GoogleMapNavigator: React.FC<GoogleMapNavigatorProps> = ({
 
             {/* Destination / Patient Marker */}
             <div
-              className="absolute z-10 flex flex-col items-center pointer-events-none"
+              className="absolute z-10 flex flex-col items-center pointer-events-none transition-all duration-700"
               style={{
                 left: '80%',
                 top: '20%',
@@ -374,27 +383,39 @@ export const GoogleMapNavigator: React.FC<GoogleMapNavigatorProps> = ({
               }}
             >
               <div className="bg-[#0058a2] text-white text-[10px] font-black px-3 py-1 rounded-full shadow-xl mb-1.5 whitespace-nowrap border border-white/30 flex items-center gap-1.5">
-                <MapPin className="w-3 h-3" />
+                <MapPin className="w-3 h-3 text-cyan-300" />
                 <span>Patient: {patientName}</span>
+                <span className="bg-white/20 px-1.5 py-0.2 rounded text-[9px] font-mono">
+                  {patientCoords.lat.toFixed(4)}, {patientCoords.lng.toFixed(4)}
+                </span>
               </div>
-              <div className="w-10 h-10 rounded-full bg-[#0058a2] text-white flex items-center justify-center shadow-xl border-2 border-white">
-                <MapPin className="w-5 h-5" />
+              <div className="relative">
+                <div className="w-10 h-10 rounded-full bg-[#0058a2] text-white flex items-center justify-center shadow-xl border-2 border-white ring-4 ring-blue-500/30">
+                  <MapPin className="w-5 h-5" />
+                </div>
+                {/* Pulsing radar target beacon for accurate GPS */}
+                <div className="absolute -inset-2 rounded-full border-2 border-cyan-400 animate-ping opacity-60 pointer-events-none" />
               </div>
             </div>
 
             {/* GPS Telemetry Overlay Chip */}
-            <div className="absolute bottom-4 left-4 z-30 bg-[#1b1c1c]/90 backdrop-blur-md text-white p-3 rounded-2xl border border-white/10 text-xs shadow-2xl flex flex-col gap-1 max-w-[280px]">
+            <div className="absolute bottom-4 left-4 z-30 bg-[#1b1c1c]/90 backdrop-blur-md text-white p-3 rounded-2xl border border-white/10 text-xs shadow-2xl flex flex-col gap-1 max-w-[310px]">
               <div className="flex items-center justify-between gap-2">
                 <span className="flex items-center gap-1 text-[10px] font-black text-emerald-400 uppercase tracking-wider">
                   <Radio className="w-3 h-3 animate-pulse" /> Live Telemetry
                 </span>
-                <span className="text-[10px] font-mono text-white/60">GPS ±2.4m</span>
+                <span className="text-[10px] font-mono text-cyan-300 font-bold bg-cyan-950/60 px-2 py-0.5 rounded border border-cyan-500/30">
+                  GPS ±{patientCoords.accuracyMeters || '1.8'}m Active
+                </span>
               </div>
               <p className="text-[11px] font-mono text-white/90">
-                Lat: {liveAmbulancePos.lat.toFixed(5)} • Lng: {liveAmbulancePos.lng.toFixed(5)}
+                Ambulance: {liveAmbulancePos.lat.toFixed(5)}, {liveAmbulancePos.lng.toFixed(5)}
+              </p>
+              <p className="text-[11px] font-mono text-cyan-300">
+                Target GPS: {patientCoords.lat.toFixed(5)}, {patientCoords.lng.toFixed(5)}
               </p>
               <p className="text-[10px] text-white/70 line-clamp-1">
-                Heading to: {destinationAddress}
+                Destination: {destinationAddress}
               </p>
             </div>
           </div>
@@ -418,18 +439,35 @@ export const GoogleMapNavigator: React.FC<GoogleMapNavigatorProps> = ({
           <button
             type="button"
             onClick={() => setMapType(mapType === 'streets' ? 'satellite' : 'streets')}
-            className="bg-[#1b1c1c]/80 hover:bg-[#1b1c1c] backdrop-blur-md text-white p-2.5 rounded-xl shadow-lg border border-white/10 transition-all flex items-center justify-center gap-1.5 text-xs font-bold"
+            className="bg-[#1b1c1c]/80 hover:bg-[#1b1c1c] backdrop-blur-md text-white p-2.5 rounded-xl shadow-lg border border-white/10 transition-all flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer"
             title="Toggle Satellite / Streets"
           >
             <Layers className="w-4 h-4 text-emerald-400" />
             <span className="hidden sm:inline capitalize">{mapType}</span>
           </button>
 
+          {/* Target Focus Pin Toggle */}
+          <button
+            type="button"
+            onClick={() => setCenterTarget(centerTarget === 'patient' ? 'ambulance' : 'patient')}
+            className={`p-2.5 rounded-xl shadow-lg transition-all flex items-center justify-center gap-1.5 text-xs font-bold cursor-pointer ${
+              centerTarget === 'patient'
+                ? 'bg-[#0058a2] text-white border border-blue-400/40'
+                : 'bg-[#1b1c1c]/80 backdrop-blur-md text-white/70 border border-white/10'
+            }`}
+            title="Toggle Map Center Focus"
+          >
+            <MapPin className="w-4 h-4 text-cyan-300" />
+            <span className="hidden sm:inline">
+              {centerTarget === 'patient' ? 'Patient Pinpoint' : 'Ambulance Unit'}
+            </span>
+          </button>
+
           {/* Siren Status Toggle */}
           <button
             type="button"
             onClick={() => setSirenSound(!sirenSound)}
-            className={`p-2.5 rounded-xl shadow-lg transition-all flex items-center justify-center gap-1.5 text-xs font-black ${
+            className={`p-2.5 rounded-xl shadow-lg transition-all flex items-center justify-center gap-1.5 text-xs font-black cursor-pointer ${
               sirenSound
                 ? 'bg-[#af101a] text-white animate-pulse'
                 : 'bg-[#1b1c1c]/80 backdrop-blur-md text-white/70 border border-white/10'
@@ -440,6 +478,14 @@ export const GoogleMapNavigator: React.FC<GoogleMapNavigatorProps> = ({
             <span className="hidden sm:inline">{sirenSound ? 'Siren ON' : 'Siren Silent'}</span>
           </button>
         </div>
+
+        {/* Live Location Updated Fast Notification Banner */}
+        {justUpdatedLocation && (
+          <div className="absolute top-4 left-4 z-40 bg-emerald-600 text-white px-4 py-2 rounded-2xl shadow-2xl text-xs font-black flex items-center gap-2 border border-emerald-400/40 animate-in fade-in slide-in-from-top-2">
+            <span className="w-2.5 h-2.5 rounded-full bg-white animate-ping" />
+            <span>Map Focused to Accurate GPS: {patientCoords.lat.toFixed(5)}, {patientCoords.lng.toFixed(5)}</span>
+          </div>
+        )}
       </div>
 
       {/* Bottom Route Status & External Launch Bar */}

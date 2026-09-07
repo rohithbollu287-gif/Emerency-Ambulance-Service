@@ -48,6 +48,12 @@ export interface EmergencyRequest {
   timestamp: string;
   assignedUnit?: string;
   ambulanceStatus?: AmbulanceStatus;
+  age?: number | string;
+  gender?: string;
+  bloodGroup?: string;
+  callerPhone?: string;
+  callerName?: string;
+  userId?: string;
 }
 
 export interface FleetUnit {

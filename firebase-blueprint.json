@@ -1,0 +1,78 @@
+{
+  "entities": {
+    "EmergencyRequest": {
+      "title": "Emergency Request",
+      "description": "Emergency incident call and ambulance dispatch record",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 200 },
+        "patientName": { "type": "string", "maxLength": 100 },
+        "age": { "type": "string", "maxLength": 10 },
+        "gender": { "type": "string", "maxLength": 20 },
+        "bloodGroup": { "type": "string", "maxLength": 10 },
+        "location": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["critical", "standard", "low_priority"] },
+        "ambulanceStatus": { "type": "string", "enum": ["requested", "accepted", "assigned", "on_the_way", "pickup_done", "at_hospital", "completed"] },
+        "priorityLevel": { "type": "number" },
+        "timestamp": { "type": "string", "maxLength": 50 },
+        "assignedUnit": { "type": "string", "maxLength": 50 },
+        "callerPhone": { "type": "string", "maxLength": 30 },
+        "callerName": { "type": "string", "maxLength": 100 },
+        "userId": { "type": "string", "maxLength": 128 },
+        "waitTime": { "type": "string", "maxLength": 30 }
+      },
+      "required": ["title", "patientName", "location", "status", "ambulanceStatus", "priorityLevel"]
+    },
+    "UserProfile": {
+      "title": "User Clinical Profile",
+      "description": "User medical vitals, blood group, chronic conditions, and emergency contact",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "name": { "type": "string", "maxLength": 100 },
+        "email": { "type": "string", "maxLength": 150 },
+        "role": { "type": "string", "enum": ["user", "admin"] },
+        "gender": { "type": "string", "maxLength": 20 },
+        "age": { "type": "number" },
+        "bloodGroup": { "type": "string", "maxLength": 10 },
+        "diseases": { "type": "array" },
+        "allergies": { "type": "array" },
+        "emergencyContact": { "type": "object" },
+        "phone": { "type": "string", "maxLength": 30 }
+      },
+      "required": ["name", "email", "role"]
+    },
+    "FleetUnit": {
+      "title": "Ambulance Fleet Unit",
+      "description": "Active ambulance unit status and live telemetry coordinates",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128 },
+        "unitCode": { "type": "string", "maxLength": 50 },
+        "driverName": { "type": "string", "maxLength": 100 },
+        "paramedicName": { "type": "string", "maxLength": 100 },
+        "status": { "type": "string", "maxLength": 50 },
+        "eta": { "type": "string", "maxLength": 30 },
+        "location": { "type": "string", "maxLength": 200 },
+        "speed": { "type": "number" },
+        "fuel": { "type": "number" }
+      },
+      "required": ["unitCode", "driverName", "paramedicName", "status"]
+    }
+  },
+  "firestore": {
+    "/emergency_requests/{requestId}": {
+      "schema": "EmergencyRequest",
+      "description": "Emergency 911 incidents and ambulance dispatches"
+    },
+    "/users/{userId}": {
+      "schema": "UserProfile",
+      "description": "User profile with emergency contacts and clinical vitals"
+    },
+    "/fleet_units/{unitId}": {
+      "schema": "FleetUnit",
+      "description": "Ambulance fleet tracking and dispatch telemetry"
+    }
+  }
+}
